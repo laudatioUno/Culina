@@ -25,7 +25,8 @@ Culina importiert Rezepte als JSON. Am einfachsten lässt man sie von Claude auf
   ],
   "steps": ["Kartoffeln vorkochen.", "Hörnli dazugeben."],
   "notes": "Mit Apfelmus servieren.",
-  "source": "Familienrezept"
+  "source": "Familienrezept",
+  "image_prompt": "Swiss macaroni and cheese with potato cubes, topped with golden fried onions"
 }
 ```
 
@@ -49,6 +50,7 @@ Mehrere Rezepte: `{"recipes": [ … ]}` oder eine Liste `[ … ]`.
 | `ingredients[].pantry` | nein | `true` für Vorratsartikel, nur für neue Zutaten |
 | `steps` | nein | Liste oder Text mit einem Schritt pro Zeile |
 | `notes`, `source` | nein | Text |
+| `image_prompt` | nein | Beschreibung des fertigen Gerichts für das Rezeptbild, am besten Englisch |
 
 Zutaten dürfen auch als Text kommen, z. B. `"200 g Hackfleisch"`.
 

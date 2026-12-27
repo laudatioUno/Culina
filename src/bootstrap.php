@@ -9,6 +9,10 @@ $GLOBALS['culina_config'] = [
     'data_dir' => CULINA_ROOT . '/data',
     'session_days' => 30,
     'timezone' => 'Europe/Zurich',
+    'nvidia_api_key' => '',
+    'image_endpoint' => 'https://ai.api.nvidia.com/v1/genai',
+    'image_model' => 'black-forest-labs/flux.3-image-klein',
+    'image_steps' => 50,
 ];
 if (is_file(CULINA_ROOT . '/config.php')) {
     $GLOBALS['culina_config'] = array_merge($GLOBALS['culina_config'], (array) require CULINA_ROOT . '/config.php');
@@ -33,4 +37,5 @@ require __DIR__ . '/repo.php';
 require __DIR__ . '/shopping.php';
 require __DIR__ . '/importer.php';
 require __DIR__ . '/pdf.php';
+require __DIR__ . '/images.php';
 require __DIR__ . '/auth.php';

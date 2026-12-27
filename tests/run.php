@@ -151,7 +151,7 @@ $analysis = import_analyze($raw);
 check('db analyze recipes', count($analysis['recipes']) === 12);
 check('db analyze unknown', isset($analysis['unknown']['kokosmilch']));
 $saved = import_commit($raw, range(0, 11), ['kokosmilch' => ['target' => 'new', 'aisle_id' => null, 'pantry' => false, 'unit' => 'Dose']]);
-eq('db import commit', 12, $saved);
+eq('db import commit', 12, count($saved));
 check('db duplicates detected', import_analyze($raw)['recipes'][0]['duplicate']);
 $r = recipe_get(1);
 eq('db recipe title', 'Älplermagronen', $r['title']);
@@ -184,6 +184,57 @@ check('pdf header', str_starts_with($pdf, '%PDF-1.4'));
 check('pdf trailer', str_contains($pdf, 'startxref') && str_ends_with(trim($pdf), '%%EOF'));
 preg_match('/startxref\n(\d+)/', $pdf, $m);
 check('pdf xref offset', substr($pdf, (int) $m[1], 4) === 'xref');
+
+/* ---------- images ---------- */
+eq('image off without key', false, images_enabled());
+$err = static function (callable $fn): ?ImageException {
+    try {
+        $fn();
+    } catch (ImageException $e) {
+        return $e;
+    }
+    return null;
+};
+check('image request without key is fatal', $err(static fn() => image_request('x'))?->fatal === true);
+$p = image_prompt($r);
+check('image prompt fallback', str_contains($p, 'Älplermagronen') && str_contains($p, 'Hörnli') && !str_contains($p, 'Salz'), $p);
+check('image prompt own', str_contains(image_prompt(['image_prompt' => 'Red soup.'] + $r), 'The dish: Red soup. Realistic'));
+check('image prompt length', mb_strlen(image_prompt(['image_prompt' => str_repeat('ä', 5000)] + $r)) <= IMAGE_PROMPT_MAX);
+$im = imagecreatetruecolor(320, 200);
+ob_start();
+imagejpeg($im);
+$jpeg = (string) ob_get_clean();
+$answer = static fn(string $b, string $reason = 'SUCCESS') => (string) json_encode(['artifacts' => [['base64' => base64_encode($b), 'finishReason' => $reason, 'seed' => 1]]]);
+eq('image parse ok', $jpeg, image_parse_response(200, $answer($jpeg)));
+check('image parse rejects other files', $err(static fn() => image_parse_response(200, $answer('<?php echo 1;'))) !== null);
+check('image parse filtered', str_contains((string) $err(static fn() => image_parse_response(200, $answer($jpeg, 'CONTENT_FILTERED')))?->getMessage(), 'Inhaltsfilter'));
+check('image parse garbage', $err(static fn() => image_parse_response(200, 'nope'))?->fatal === false);
+foreach ([401 => true, 403 => true, 404 => true, 429 => true, 422 => false, 500 => false] as $status => $fatal) {
+    check("image parse $status", $err(static fn() => image_parse_response($status, ''))?->fatal === $fatal);
+}
+$first = image_store(1, $jpeg);
+check('image stored', is_file((string) image_path($first)) && is_file((string) image_path($first, true)));
+eq('image thumbnail size', IMAGE_THUMB_SIZE, getimagesize((string) image_path($first, true))[0]);
+$second = image_store(1, $jpeg);
+check('image replaced', $first !== $second && !is_file((string) image_path($first)) && !is_file((string) image_path($first, true)));
+eq('image missing list', 11, count(recipes_without_image()));
+$form = ['seasons' => $r['seasons_list'], 'image_prompt' => 'Creamy pasta'] + $r;
+recipe_save($form, 1);
+eq('image kept when recipe is edited', $second, recipe_get(1)['image']);
+eq('image prompt exported', 'Creamy pasta', recipe_export(recipe_get(1))['image_prompt']);
+image_remove(1);
+check('image removed', recipe_get(1)['image'] === '' && !is_file((string) image_path($second)));
+eq('image path rejects traversal', null, image_path('../culina.sqlite'));
+
+/* ---------- upgrade from 1.0 ---------- */
+$old = new PDO('sqlite::memory:');
+$old->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+$old->exec(DB_SCHEMA_V1);
+$old->exec("INSERT INTO recipes (title) VALUES ('Alt'); PRAGMA user_version = 1");
+db_migrate($old);
+db_migrate($old);
+eq('upgrade keeps recipes', ['Alt', '', ''], $old->query('SELECT title, image, image_prompt FROM recipes')->fetch(PDO::FETCH_NUM));
+eq('upgrade version', 2, (int) $old->query('PRAGMA user_version')->fetchColumn());
 
 /* ---------- cleanup ---------- */
 foreach (glob($tmp . '/*') ?: [] as $f) {

@@ -95,6 +95,71 @@
         });
     });
 
+    // Slow forms: show that something is happening and prevent a second click.
+    document.addEventListener('submit', (e) => {
+        const form = e.target;
+        if (e.defaultPrevented || !form.dataset.busy) return;
+        const btn = form.querySelector('button');
+        if (btn) { btn.disabled = true; btn.textContent = form.dataset.busy; }
+    });
+
+    // Recipe images: generate the listed ones one after the other.
+    const queue = document.querySelector('[data-image-queue]');
+    if (queue) {
+        const start = queue.querySelector('[data-queue-start]');
+        const stop = queue.querySelector('[data-queue-stop]');
+        const status = queue.querySelector('[data-queue-status]');
+        let stopped = false;
+        const run = async () => {
+            stopped = false;
+            start.hidden = true;
+            stop.hidden = false;
+            stop.disabled = false;
+            const jobs = [...queue.querySelectorAll('[data-image-job]:not(.is-done)')];
+            let done = 0;
+            let failed = 0;
+            for (const job of jobs) {
+                if (stopped) break;
+                const text = job.querySelector('[data-job-status]');
+                status.textContent = `${done + failed + 1} von ${jobs.length}`;
+                text.textContent = 'Wird erzeugt …';
+                text.className = 'small muted';
+                try {
+                    const res = await fetch(job.action, {
+                        method: 'POST',
+                        body: new FormData(job),
+                        headers: { 'X-Requested-With': 'fetch' },
+                        credentials: 'same-origin',
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!data.ok) {
+                        if (data.fatal) stopped = true;
+                        throw new Error(data.error || 'Das hat nicht geklappt. Bitte nochmals versuchen.');
+                    }
+                    const img = new Image(56, 56);
+                    img.alt = '';
+                    img.src = data.thumb;
+                    job.querySelector('[data-job-thumb]').replaceChildren(img);
+                    job.classList.add('is-done');
+                    text.textContent = 'Fertig';
+                    done++;
+                } catch (err) {
+                    text.textContent = err instanceof TypeError ? 'Keine Verbindung zum Server.' : err.message;
+                    text.className = 'error-text';
+                    failed++;
+                }
+            }
+            const open = queue.querySelectorAll('[data-image-job]:not(.is-done)').length;
+            status.textContent = `${done} ${done === 1 ? 'Bild' : 'Bilder'} erzeugt` + (open ? `, ${open} offen` : '');
+            stop.hidden = true;
+            start.hidden = open === 0;
+            start.textContent = 'Offene Bilder erzeugen';
+        };
+        start.addEventListener('click', run);
+        stop.addEventListener('click', () => { stopped = true; stop.disabled = true; });
+        if ('autostart' in queue.dataset) run();
+    }
+
     // Copy buttons.
     document.querySelectorAll('[data-copy]').forEach((btn) => {
         btn.addEventListener('click', async () => {

@@ -46,7 +46,7 @@ jobs:
         if: steps.version.outputs.exists == 'false'
         run: |
           zip -r "culina-${{ steps.version.outputs.version }}.zip" . \
-            -x '.git/*' '.github/*' 'tests/*' 'data/*.sqlite*' 'data/sessions/*' 'config.php' 'release-notes.md'
+            -x '.git/*' '.github/*' 'tests/*' 'data/*.sqlite*' 'data/sessions/*' 'data/images/*' 'config.php' 'release-notes.md'
 
       - name: Create release
         if: steps.version.outputs.exists == 'false'

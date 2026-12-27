@@ -2,6 +2,17 @@
 
 Alle relevanten Änderungen an Culina. Die Releases auf GitHub übernehmen den Abschnitt der jeweiligen Version.
 
+## [1.1.0] – 2026-12-27
+
+Rezeptbilder: Culina erzeugt auf Wunsch zu jedem Rezept ein Bild.
+
+- Nach dem Import werden für die neuen Rezepte automatisch Bilder erzeugt (abwählbar in der Vorschau)
+- Bild pro Rezept erzeugen, neu erzeugen oder entfernen; fehlende Bilder gesammelt nachholen
+- Bilder in der Rezeptansicht und als Vorschaubild in der Rezeptliste, gekennzeichnet als KI-Symbolbild
+- Neues Rezeptfeld `image_prompt` (Bildbeschreibung); die Prompt-Vorlage für Claude liefert es gleich mit
+- Nutzt die Bild-API von build.nvidia.com; ohne API-Key in `config.php` bleibt die Funktion ausgeschaltet
+- Die Datenbank wird beim ersten Aufruf automatisch erweitert
+
 ## [1.0.0] – 2026-11-01
 
 Erste Version: Rezepte erfassen, Woche planen, Einkaufsliste als PDF.

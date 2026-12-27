@@ -41,7 +41,8 @@
 <ul class="list">
     <?php foreach ($recipes as $r): ?>
     <li class="list-row">
-        <a class="list-main" href="<?= h(url('recipe', ['id' => $r['id']])) ?>">
+        <a class="list-main<?= $r['image'] !== '' ? ' has-thumb' : '' ?>" href="<?= h(url('recipe', ['id' => $r['id']])) ?>">
+            <?php if ($r['image'] !== ''): ?><img class="thumb" src="<?= h(image_url($r, true)) ?>" alt="" width="56" height="56" loading="lazy"><?php endif; ?>
             <span class="list-title"><?= h($r['title']) ?><?= $r['favorite'] ? ' <span class="star" title="Favorit">★</span>' : '' ?></span>
             <span class="list-meta">
                 <?= cat_badge($r['category_id'], $cats) ?>
@@ -54,3 +55,6 @@
 <?php endif; ?>
 
 <p class="small muted spaced"><a href="<?= h(url('export')) ?>">Alle Rezepte als JSON exportieren</a> (Backup)</p>
+<?php if ($missingImages > 0): ?>
+<p class="small muted"><a href="<?= h(url('images')) ?>">Fehlende Bilder erzeugen</a> (<?= (int) $missingImages ?>)</p>
+<?php endif; ?>

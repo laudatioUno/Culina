@@ -203,7 +203,7 @@ function recipe_validate(array $d): array
 
 /**
  * Insert or update a recipe.
- * $d: title, servings, category_id, effort, seasons[], meal, protein, steps, notes, source,
+ * $d: title, servings, category_id, effort, seasons[], meal, protein, steps, notes, source, image_prompt,
  *     ingredients[] of [name, quantity, unit, note, optional, ingredient_id?]
  */
 function recipe_save(array $d, ?int $id = null): int
@@ -216,15 +216,16 @@ function recipe_save(array $d, ?int $id = null): int
             isset(MEALS[$d['meal'] ?? '']) ? $d['meal'] : 'abend',
             trim((string) ($d['protein'] ?? '')), trim((string) ($d['steps'] ?? '')),
             trim((string) ($d['notes'] ?? '')), trim((string) ($d['source'] ?? '')),
+            mb_substr(trim((string) ($d['image_prompt'] ?? '')), 0, 1000),
         ];
         if ($id === null) {
-            q('INSERT INTO recipes (title, servings, category_id, effort, seasons, meal, protein, steps, notes, source)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', $fields);
+            q('INSERT INTO recipes (title, servings, category_id, effort, seasons, meal, protein, steps, notes, source, image_prompt)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', $fields);
             $id = (int) db()->lastInsertId();
         } else {
             $fields[] = $id;
             q("UPDATE recipes SET title = ?, servings = ?, category_id = ?, effort = ?, seasons = ?, meal = ?, protein = ?,
-               steps = ?, notes = ?, source = ?, updated_at = datetime('now') WHERE id = ?", $fields);
+               steps = ?, notes = ?, source = ?, image_prompt = ?, updated_at = datetime('now') WHERE id = ?", $fields);
             q('DELETE FROM recipe_ingredients WHERE recipe_id = ?', [$id]);
         }
         foreach (array_values($d['ingredients']) as $i => $ing) {
@@ -258,6 +259,7 @@ function recipe_export(array $r): array
         'title' => $r['title'], 'servings' => (int) $r['servings'], 'category' => $r['category'],
         'effort' => $r['effort'], 'seasons' => $r['seasons_list'], 'meal' => $r['meal'], 'protein' => $r['protein'],
         'ingredients' => $ings, 'steps' => $r['steps_list'], 'notes' => $r['notes'], 'source' => $r['source'],
+        'image_prompt' => $r['image_prompt'],
     ], static fn($v) => $v !== '' && $v !== []);
 }
 
@@ -285,7 +287,7 @@ function recipes_search(array $f): array
         $where[] = "r.meal IN ('abend', 'beides')";
     }
     $rows = q('SELECT r.id, r.title, r.servings, r.category_id, c.name AS category, r.effort, r.seasons, r.protein,
-            r.favorite, r.archived,
+            r.favorite, r.archived, r.image,
             (SELECT MAX(pd.day) FROM plan_days pd WHERE pd.recipe_id = r.id AND pd.skip = 0) AS last_day,
             (SELECT GROUP_CONCAT(i.name, \' \') FROM recipe_ingredients ri JOIN ingredients i ON i.id = ri.ingredient_id WHERE ri.recipe_id = r.id) AS ing_names
         FROM recipes r LEFT JOIN categories c ON c.id = r.category_id

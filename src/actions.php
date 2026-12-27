@@ -126,6 +126,36 @@ function handle_action(string $a): void
             }
             redirect(url('recipe', ['id' => $id]));
 
+        case 'image_generate':
+            $id = (int) post_int('id', 0);
+            // Do not block other pages of this session while waiting for the API.
+            session_write_close();
+            if (function_exists('set_time_limit')) {
+                @set_time_limit(130);
+            }
+            $error = null;
+            try {
+                image_generate($id);
+            } catch (ImageException $e) {
+                $error = $e;
+            }
+            if (is_fetch()) {
+                if ($error) {
+                    json_out(['ok' => false, 'error' => $error->getMessage(), 'fatal' => $error->fatal]);
+                }
+                $r = recipe_get($id);
+                json_out(['ok' => true, 'image' => image_url($r), 'thumb' => image_url($r, true)]);
+            }
+            session_start();
+            flash($error ? $error->getMessage() : 'Bild erzeugt.', $error ? 'error' : 'ok');
+            redirect(url('recipe', ['id' => $id]));
+
+        case 'image_remove':
+            $id = (int) post_int('id', 0);
+            image_remove($id);
+            flash('Bild entfernt.');
+            redirect(url('recipe', ['id' => $id]));
+
         /* ----- Ingredient catalog ----- */
         case 'ingredient_save':
             $id = (int) post_int('id', 0);

@@ -123,6 +123,7 @@ function import_normalize(array $r, array $catMap): array
         'steps' => implode("\n", $steps),
         'notes' => trim((string) ($r['notes'] ?? $r['notizen'] ?? '')),
         'source' => trim((string) ($r['source'] ?? $r['quelle'] ?? '')),
+        'image_prompt' => is_string($r['image_prompt'] ?? null) ? trim($r['image_prompt']) : '',
     ], $errors];
 }
 
@@ -164,13 +165,14 @@ function import_analyze(string $raw): array
  * Save the recipes selected in the preview.
  * @param int[] $include indexes of recipes to import
  * @param array $mapping lowercase name => ['target' => 'new'|ingredient id, 'aisle_id', 'pantry', 'unit']
+ * @return int[] ids of the new recipes
  */
-function import_commit(string $raw, array $include, array $mapping): int
+function import_commit(string $raw, array $include, array $mapping): array
 {
     $analysis = import_analyze($raw);
     $catalogIdx = ingredient_name_index(ingredients_all());
     return db_transaction(static function () use ($analysis, $include, $mapping, &$catalogIdx) {
-        $saved = 0;
+        $saved = [];
         foreach ($analysis['recipes'] as $idx => $r) {
             if ($r['errors'] || !in_array($idx, $include, true)) {
                 continue;
@@ -192,8 +194,7 @@ function import_commit(string $raw, array $include, array $mapping): int
                 $ing['ingredient_id'] = $catalogIdx[$k];
             }
             unset($ing);
-            recipe_save($d);
-            $saved++;
+            $saved[] = recipe_save($d);
         }
         return $saved;
     });
@@ -222,7 +223,8 @@ Bereite das folgende Rezept für meinen Menüplaner «Culina» auf. Antworte nur
   ],
   "steps": ["Kartoffeln in Salzwasser 5 Minuten vorkochen.", "Hörnli dazugeben und al dente kochen."],
   "notes": "Mit Apfelmus servieren.",
-  "source": "Familienrezept"
+  "source": "Familienrezept",
+  "image_prompt": "Swiss macaroni and cheese with potato cubes in a creamy sauce, topped with golden fried onions, a small bowl of apple sauce on the side"
 }
 
 Regeln:
@@ -237,6 +239,7 @@ Regeln:
 - aisle (optional): Ladenrubrik aus: {$aisles}
 - pantry: true für Vorratsartikel wie Salz, Pfeffer, Öl, Gewürze
 - steps: ein kurzer Schritt pro Eintrag, Schweizer Hochdeutsch (ss statt ß)
+- image_prompt: ein Satz auf Englisch, der das fertige Gericht sichtbar beschreibt (Hauptzutaten, Form, Farbe, Garnitur, typisches Geschirr); nur das Essen, keine Personen, Marken oder Texte
 - Mehrere Rezepte als {"recipes": [ … ]}
 
 Rezept:
