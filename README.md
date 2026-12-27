@@ -41,13 +41,13 @@ Rezepte per Chat aufbereiten: siehe [docs/import.md](docs/import.md).
 
 1. Auf [build.nvidia.com](https://build.nvidia.com) anmelden und einen API-Key erstellen.
 2. `config.sample.php` als `config.php` kopieren und den Key bei `nvidia_api_key` eintragen. `config.php` gehört nicht ins Git-Repository.
-3. Der Webhoster muss die PHP-Erweiterung `curl` und ausgehende HTTPS-Verbindungen zu `ai.api.nvidia.com` erlauben. `gd` ist empfohlen, damit kleine Vorschaubilder entstehen.
+3. Der Webhoster muss die PHP-Erweiterung `curl` und ausgehende HTTPS-Verbindungen zu `ai.api.nvidia.com` und `api.nvcf.nvidia.com` erlauben. `gd` ist empfohlen, damit kleine Vorschaubilder entstehen.
 
 Danach erzeugt Culina nach jedem Import Bilder für die neuen Rezepte. Bestehende Rezepte holt man unter *Rezepte → Fehlende Bilder erzeugen* nach.
 
-An Nvidia gehen nur die Bildbeschreibung oder, wenn sie fehlt, Titel und Hauptzutaten. Für Modell und Gratiszugang gelten die Bedingungen von Nvidia und des Modellanbieters.
+An Nvidia gehen nur die Bildbeschreibung oder, wenn sie fehlt, Titel und Hauptzutaten. Es gelten die Testbedingungen von Nvidia; die Bilder tragen ein unsichtbares SynthID-Wasserzeichen.
 
-Ein anderes Modell lässt sich mit `image_model` und `image_steps` einstellen, sofern es unter `/v1/genai/` dasselbe Format verwendet.
+Culina verwendet das Modell Cosmos3 Nano (`nvidia/cosmos3-nano`). Mit `image_steps` (1 bis 100, Standard 50) lässt sich zwischen Tempo und Detailgrad wählen.
 
 ## Backup
 

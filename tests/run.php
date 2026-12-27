@@ -204,12 +204,14 @@ $im = imagecreatetruecolor(320, 200);
 ob_start();
 imagejpeg($im);
 $jpeg = (string) ob_get_clean();
-$answer = static fn(string $b, string $reason = 'SUCCESS') => (string) json_encode(['artifacts' => [['base64' => base64_encode($b), 'finishReason' => $reason, 'seed' => 1]]]);
+$answer = static fn(string $b) => (string) json_encode(['b64_image' => base64_encode($b), 'b64_video' => null]);
 eq('image parse ok', $jpeg, image_parse_response(200, $answer($jpeg)));
 check('image parse rejects other files', $err(static fn() => image_parse_response(200, $answer('<?php echo 1;'))) !== null);
-check('image parse filtered', str_contains((string) $err(static fn() => image_parse_response(200, $answer($jpeg, 'CONTENT_FILTERED')))?->getMessage(), 'Inhaltsfilter'));
+check('image parse without image', $err(static fn() => image_parse_response(200, '{"b64_image": null}'))?->fatal === false);
 check('image parse garbage', $err(static fn() => image_parse_response(200, 'nope'))?->fatal === false);
-foreach ([401 => true, 403 => true, 404 => true, 429 => true, 422 => false, 500 => false] as $status => $fatal) {
+check('image error detail', str_contains((string) $err(static fn() => image_parse_response(422, '{"error": {"message": "unsafe  prompt"}}'))?->getMessage(), '«unsafe prompt»'));
+eq('image payload fields', ['model_mode', 'prompt', 'negative_prompt', 'resolution', 'num_inference_steps'], array_keys(image_payload('x')));
+foreach ([401 => true, 403 => true, 404 => true, 429 => true, 422 => false, 202 => false, 500 => false] as $status => $fatal) {
     check("image parse $status", $err(static fn() => image_parse_response($status, ''))?->fatal === $fatal);
 }
 $first = image_store(1, $jpeg);

@@ -18,7 +18,7 @@ $backUrl = $back !== '' ? url('week', ['w' => $back]) : url('recipes');
 
     <?php if ($r['image'] !== ''): ?>
         <figure class="recipe-image">
-            <img src="<?= h(image_url($r)) ?>" alt="<?= h($r['title']) ?>" width="1024" height="1024">
+            <img src="<?= h(image_url($r)) ?>" alt="<?= h($r['title']) ?>" width="1280" height="720">
             <figcaption class="small muted">Symbolbild, mit KI erzeugt</figcaption>
         </figure>
     <?php endif; ?>
