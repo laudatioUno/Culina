@@ -7,10 +7,13 @@ const IMAGE_PROMPT_MAX = 2000;
 const IMAGE_MAX_BYTES = 12_000_000;
 const IMAGE_THUMB_SIZE = 240;
 /** Seconds to wait for one image. */
-const IMAGE_TIMEOUT = 100;
+const IMAGE_TIMEOUT = 60;
+const IMAGE_WIDTH = 1280;
+const IMAGE_HEIGHT = 720;
+/** FLUX has no negative prompt, so the things to avoid are part of the style. */
 const IMAGE_STYLE = 'Realistic food photography of a freshly cooked, home-made meal, served on a simple ceramic plate or in a bowl on a wooden table, '
-    . 'soft natural daylight, slightly elevated angle, appetizing, the food fills most of the frame and is in sharp focus.';
-const IMAGE_NEGATIVE = 'text, letters, logo, watermark, people, hands, cutlery, packaging, deformed food, dirty plate, blurry, cartoon, illustration';
+    . 'soft natural daylight, slightly elevated angle, appetizing, the food fills most of the frame and is in sharp focus. '
+    . 'No text, no letters, no logos, no people, no hands, no packaging.';
 
 /** Image generation failed. $fatal = further requests would fail too, so a queue should stop. */
 final class ImageException extends RuntimeException
@@ -23,7 +26,9 @@ final class ImageException extends RuntimeException
 
 function images_enabled(): bool
 {
-    return trim((string) config('nvidia_api_key')) !== '' && function_exists('curl_init');
+    return trim((string) config('cloudflare_api_token')) !== ''
+        && trim((string) config('cloudflare_account_id')) !== ''
+        && function_exists('curl_init');
 }
 
 function image_dir(): string
@@ -68,85 +73,101 @@ function image_prompt(array $r): string
     return mb_substr($subject, 0, $room) . ' ' . IMAGE_STYLE;
 }
 
-/** Short reason from an API error body, for display next to our own message. */
-function image_error_detail(string $body): string
+function image_api_url(): string
 {
-    $data = json_decode($body, true);
-    $msg = is_array($data) ? ($data['error']['message'] ?? $data['detail'] ?? $data['title'] ?? '') : '';
-    $msg = is_string($msg) ? trim((string) preg_replace('/\s+/u', ' ', $msg)) : '';
-    return $msg !== '' ? ' Meldung von Nvidia: «' . mb_substr($msg, 0, 200) . '»' : '';
+    return rtrim((string) config('image_api_base'), '/') . '/accounts/' . rawurlencode(trim((string) config('cloudflare_account_id')))
+        . '/ai/run/' . trim((string) config('image_model'));
 }
 
-/** Turn an API response into raw image bytes. */
-function image_parse_response(int $status, string $body): string
-{
-    if ($status !== 200) {
-        $detail = image_error_detail($body);
-        throw match (true) {
-            $status === 401 || $status === 403 => new ImageException('Nvidia lehnt den API-Key ab. Bitte «nvidia_api_key» in config.php prüfen.' . $detail, true),
-            $status === 404 => new ImageException('Nvidia findet das Bildmodell nicht. Möglicherweise ist es für dein Konto nicht über die API freigeschaltet.' . $detail, true),
-            $status === 402 || $status === 429 => new ImageException('Das Nvidia-Limit ist erreicht. Bitte später nochmals versuchen.' . $detail, true),
-            $status === 422 => new ImageException('Nvidia hat die Anfrage abgelehnt. Bitte die Bildbeschreibung anpassen.' . $detail),
-            $status === 202 => new ImageException('Nvidia braucht für das Bild zu lange. Bitte später nochmals versuchen.'),
-            default => new ImageException('Nvidia antwortet mit Fehler ' . $status . '. Bitte später nochmals versuchen.' . $detail),
-        };
-    }
-    $data = json_decode($body, true);
-    $b64 = is_array($data) ? ($data['b64_image'] ?? null) : null;
-    if (!is_string($b64) || $b64 === '') {
-        throw new ImageException('Nvidia hat kein Bild geliefert.');
-    }
-    $bytes = base64_decode($b64, true);
-    $info = is_string($bytes) && strlen($bytes) <= IMAGE_MAX_BYTES ? @getimagesizefromstring($bytes) : false;
-    if (!$info || $info[2] !== IMAGETYPE_JPEG) {
-        throw new ImageException('Nvidia hat kein gültiges JPEG geliefert.');
-    }
-    return $bytes;
-}
-
-/** Request body for one still image. The API rejects unknown fields, including "seed". */
+/** Form fields for one image. FLUX.2 [klein] takes multipart data and has a fixed number of steps. */
 function image_payload(string $prompt): array
 {
     return [
-        'model_mode' => 'text2image',
         'prompt' => $prompt,
-        'negative_prompt' => IMAGE_NEGATIVE,
-        'resolution' => '720_16_9',
-        'num_inference_steps' => max(1, min(100, (int) config('image_steps'))),
+        'width' => (string) IMAGE_WIDTH,
+        'height' => (string) IMAGE_HEIGHT,
+        'seed' => (string) random_int(1, 2_147_483_647),
     ];
 }
 
-/**
- * One HTTP call to Nvidia; POST with a payload, otherwise GET.
- * @return array{int, string, string} status, body, request id
- */
-function image_http(string $url, ?array $payload, int $timeout): array
+/** Cloudflare error codes and messages from an error body. */
+function image_errors(string $body): array
 {
-    $requestId = '';
-    $headers = ['Authorization: Bearer ' . trim((string) config('nvidia_api_key')), 'Accept: application/json'];
-    $ch = curl_init($url);
-    if ($payload !== null) {
-        $headers[] = 'Content-Type: application/json';
-        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+    $data = json_decode($body, true);
+    $out = [];
+    foreach ((is_array($data) && is_array($data['errors'] ?? null)) ? $data['errors'] : [] as $e) {
+        if (is_array($e)) {
+            $out[] = ['code' => (int) ($e['code'] ?? 0), 'message' => trim((string) preg_replace('/\s+/u', ' ', (string) ($e['message'] ?? '')))];
+        }
     }
+    return $out;
+}
+
+/** Turn an API response into raw JPEG bytes. */
+function image_parse_response(int $status, string $body): string
+{
+    $data = json_decode($body, true);
+    if ($status !== 200 || !is_array($data) || ($data['success'] ?? true) === false) {
+        $errors = image_errors($body);
+        $first = $errors[0]['message'] ?? '';
+        $detail = $first !== '' ? ' Meldung von Cloudflare: «' . mb_substr($first, 0, 200) . '»' : '';
+        $text = mb_strtolower(implode(' ', array_column($errors, 'message')));
+        $limit = $status === 429 || str_contains($text, 'neuron') || str_contains($text, 'daily free allocation') || str_contains($text, 'rate limit');
+        throw match (true) {
+            $status === 401 || $status === 403 || in_array(10000, array_column($errors, 'code'), true)
+                => new ImageException('Cloudflare lehnt den Zugriff ab. Bitte «cloudflare_api_token» und «cloudflare_account_id» in config.php prüfen.' . $detail, true),
+            $limit => new ImageException('Das Tageskontingent von Cloudflare ist aufgebraucht. Es wird um 01:00 Uhr (00:00 UTC) zurückgesetzt.' . $detail, true),
+            $status === 404 || str_contains($text, 'no such model')
+                => new ImageException('Cloudflare kennt das Bildmodell nicht. Bitte «image_model» in config.php prüfen.' . $detail, true),
+            $status === 400 => new ImageException('Cloudflare hat die Anfrage abgelehnt. Bitte die Bildbeschreibung anpassen.' . $detail),
+            default => new ImageException('Cloudflare antwortet mit Fehler ' . $status . '. Bitte später nochmals versuchen.' . $detail),
+        };
+    }
+    $b64 = $data['result']['image'] ?? $data['image'] ?? null;
+    if (!is_string($b64) || $b64 === '') {
+        throw new ImageException('Cloudflare hat kein Bild geliefert.');
+    }
+    $bytes = base64_decode($b64, true);
+    $info = is_string($bytes) && strlen($bytes) <= IMAGE_MAX_BYTES ? @getimagesizefromstring($bytes) : false;
+    if (!$info || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) {
+        throw new ImageException('Cloudflare hat kein gültiges Bild geliefert.');
+    }
+    return $info[2] === IMAGETYPE_JPEG ? $bytes : image_to_jpeg((string) $bytes);
+}
+
+/** Convert PNG or WebP to JPEG, so every stored image has the same format. */
+function image_to_jpeg(string $bytes): string
+{
+    if (!function_exists('imagecreatefromstring') || !($im = @imagecreatefromstring($bytes))) {
+        throw new ImageException('Das Bild kommt als PNG oder WebP. Zum Umwandeln braucht PHP die Erweiterung «gd».', true);
+    }
+    ob_start();
+    imagejpeg($im, null, 88);
+    return (string) ob_get_clean();
+}
+
+/**
+ * One call to Cloudflare Workers AI.
+ * @return array{int, string} status, body
+ */
+function image_http(array $fields, int $timeout): array
+{
+    $ch = curl_init(image_api_url());
     curl_setopt_array($ch, [
-        CURLOPT_HTTPHEADER => $headers,
+        CURLOPT_POST => true,
+        // An array makes cURL send multipart/form-data, which the model requires.
+        CURLOPT_POSTFIELDS => $fields,
+        CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . trim((string) config('cloudflare_api_token')), 'Accept: application/json'],
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_CONNECTTIMEOUT => 10,
         CURLOPT_TIMEOUT => max(1, $timeout),
-        CURLOPT_HEADERFUNCTION => static function ($ch, string $line) use (&$requestId): int {
-            if (preg_match('/^nvcf-reqid:\s*([0-9a-f-]{36})\s*$/i', $line, $m)) {
-                $requestId = $m[1];
-            }
-            return strlen($line);
-        },
     ]);
     $body = curl_exec($ch);
     if (!is_string($body)) {
         error_log('Culina image request: ' . curl_error($ch));
-        throw new ImageException('Nvidia ist nicht erreichbar oder antwortet zu langsam.');
+        throw new ImageException('Cloudflare ist nicht erreichbar oder antwortet zu langsam.');
     }
-    return [(int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE), $body, $requestId];
+    return [(int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE), $body];
 }
 
 /** Ask the image API for a picture; returns JPEG bytes. */
@@ -155,13 +176,7 @@ function image_request(string $prompt): string
     if (!images_enabled()) {
         throw new ImageException('Die Bildgenerierung ist nicht eingerichtet.', true);
     }
-    $deadline = time() + IMAGE_TIMEOUT;
-    [$status, $body, $requestId] = image_http((string) config('image_endpoint'), image_payload($prompt), IMAGE_TIMEOUT);
-    // 202 = still working: ask for the result of the same request until it is ready.
-    while ($status === 202 && $requestId !== '' && time() < $deadline) {
-        sleep(2);
-        [$status, $body] = image_http(config('image_status_endpoint') . '/' . $requestId, null, $deadline - time());
-    }
+    [$status, $body] = image_http(image_payload($prompt), IMAGE_TIMEOUT);
     if ($status !== 200) {
         error_log('Culina image request: HTTP ' . $status . ' ' . substr($body, 0, 500));
     }

@@ -8,9 +8,11 @@ return [
     'session_days' => 30,
     'timezone' => 'Europe/Zurich',
 
-    // Recipe images (optional): API key from https://build.nvidia.com.
+    // Recipe images (optional) via Cloudflare Workers AI.
+    // Dashboard > Workers AI > Use REST API: account ID and a Workers AI API token.
     // Leave empty to switch the feature off. Never commit config.php.
-    'nvidia_api_key' => '',
-    // Images come from Nvidia Cosmos3 Nano. Fewer steps (1-100) are faster but less detailed.
-    // 'image_steps' => 50,
+    'cloudflare_account_id' => '',
+    'cloudflare_api_token' => '',
+    // Image model. FLUX.2 [klein] 9B gives more detail and costs about 15 times as much.
+    // 'image_model' => '@cf/black-forest-labs/flux-2-klein-9b',
 ];

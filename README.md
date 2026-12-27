@@ -39,15 +39,20 @@ Rezepte per Chat aufbereiten: siehe [docs/import.md](docs/import.md).
 
 ## Rezeptbilder einrichten (optional)
 
-1. Auf [build.nvidia.com](https://build.nvidia.com) anmelden und einen API-Key erstellen.
-2. `config.sample.php` als `config.php` kopieren und den Key bei `nvidia_api_key` eintragen. `config.php` gehört nicht ins Git-Repository.
-3. Der Webhoster muss die PHP-Erweiterung `curl` und ausgehende HTTPS-Verbindungen zu `ai.api.nvidia.com` und `api.nvcf.nvidia.com` erlauben. `gd` ist empfohlen, damit kleine Vorschaubilder entstehen.
+Culina erzeugt die Bilder mit FLUX.2 [klein] 4B über Cloudflare Workers AI.
+
+1. Im [Cloudflare-Dashboard](https://dash.cloudflare.com/?to=/:account/ai/workers-ai) die Seite **Workers AI** öffnen und **Use REST API** wählen.
+2. **Create a Workers AI API Token** wählen (Rechte *Workers AI – Read* und *Workers AI – Edit*) und den Token kopieren. Auf derselben Seite die **Account ID** kopieren.
+3. `config.sample.php` als `config.php` kopieren und beide Werte bei `cloudflare_account_id` und `cloudflare_api_token` eintragen. `config.php` gehört nicht ins Git-Repository.
+4. Der Webhoster muss die PHP-Erweiterung `curl` und ausgehende HTTPS-Verbindungen zu `api.cloudflare.com` erlauben. `gd` ist empfohlen: Damit entstehen kleine Vorschaubilder, und Bilder im PNG- oder WebP-Format werden in JPEG umgewandelt.
 
 Danach erzeugt Culina nach jedem Import Bilder für die neuen Rezepte. Bestehende Rezepte holt man unter *Rezepte → Fehlende Bilder erzeugen* nach.
 
-An Nvidia gehen nur die Bildbeschreibung oder, wenn sie fehlt, Titel und Hauptzutaten. Es gelten die Testbedingungen von Nvidia; die Bilder tragen ein unsichtbares SynthID-Wasserzeichen.
+An Cloudflare gehen nur die Bildbeschreibung oder, wenn sie fehlt, Titel und Hauptzutaten.
 
-Culina verwendet das Modell Cosmos3 Nano (`nvidia/cosmos3-nano`). Mit `image_steps` (1 bis 100, Standard 50) lässt sich zwischen Tempo und Detailgrad wählen.
+**Kosten:** Im Free-Plan sind 10'000 Neurons pro Tag gratis, das reicht für rund 60 Bilder (1280 × 720). Das Kontingent wird um 00:00 UTC zurückgesetzt. Ist es aufgebraucht, hält die Warteschlange an und kann später fortgesetzt werden. Ohne hinterlegtes Zahlungsmittel fallen keine Kosten an.
+
+Mehr Details liefert `@cf/black-forest-labs/flux-2-klein-9b`, eingetragen als `image_model` in `config.php`. Es kostet etwa 15-mal so viel.
 
 ## Backup
 

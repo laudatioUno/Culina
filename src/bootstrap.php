@@ -9,10 +9,10 @@ $GLOBALS['culina_config'] = [
     'data_dir' => CULINA_ROOT . '/data',
     'session_days' => 30,
     'timezone' => 'Europe/Zurich',
-    'nvidia_api_key' => '',
-    'image_endpoint' => 'https://ai.api.nvidia.com/v1/cosmos/nvidia/cosmos3-nano',
-    'image_status_endpoint' => 'https://api.nvcf.nvidia.com/v2/nvcf/pexec/status',
-    'image_steps' => 50,
+    'cloudflare_account_id' => '',
+    'cloudflare_api_token' => '',
+    'image_model' => '@cf/black-forest-labs/flux-2-klein-4b',
+    'image_api_base' => 'https://api.cloudflare.com/client/v4',
 ];
 if (is_file(CULINA_ROOT . '/config.php')) {
     $GLOBALS['culina_config'] = array_merge($GLOBALS['culina_config'], (array) require CULINA_ROOT . '/config.php');

@@ -131,7 +131,7 @@ function handle_action(string $a): void
             // Do not block other pages of this session while waiting for the API.
             session_write_close();
             if (function_exists('set_time_limit')) {
-                @set_time_limit(130);
+                @set_time_limit(90);
             }
             $error = null;
             try {

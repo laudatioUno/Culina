@@ -57,7 +57,7 @@ $valid = array_filter($analysis['recipes'], static fn($r) => !$r['errors']);
     <?php endif; ?>
 
     <?php if ($valid && images_enabled()): ?>
-    <p><label class="check"><input type="checkbox" name="with_images" value="1" checked> Nach dem Import Bilder erzeugen (KI von Nvidia; gesendet werden Bildbeschreibung oder Titel und Zutaten)</label></p>
+    <p><label class="check"><input type="checkbox" name="with_images" value="1" checked> Nach dem Import Bilder erzeugen (KI über Cloudflare; gesendet werden Bildbeschreibung oder Titel und Zutaten)</label></p>
     <?php endif; ?>
 
     <div class="form-actions">

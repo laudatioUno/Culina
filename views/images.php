@@ -8,10 +8,10 @@
 </div>
 
 <?php if ($recipes && !$enabled): ?>
-    <p class="hint">Die Bildgenerierung ist nicht eingerichtet. Trage dazu <code>nvidia_api_key</code> in <code>config.php</code> ein.</p>
+    <p class="hint">Die Bildgenerierung ist nicht eingerichtet. Trage dazu <code>cloudflare_account_id</code> und <code>cloudflare_api_token</code> in <code>config.php</code> ein.</p>
 <?php elseif ($recipes): ?>
 <div data-image-queue<?= $autostart ? ' data-autostart' : '' ?>>
-    <p class="hint">Die Bilder entstehen nacheinander und können je bis zu zwei Minuten dauern. Lass diese Seite so lange offen.</p>
+    <p class="hint">Die Bilder entstehen nacheinander, meist in wenigen Sekunden pro Bild. Lass diese Seite so lange offen.</p>
     <div class="btnrow image-queue-bar">
         <button type="button" class="btn primary" data-queue-start>Bilder erzeugen</button>
         <button type="button" class="btn" data-queue-stop hidden>Nach diesem Bild anhalten</button>

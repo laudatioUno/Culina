@@ -204,16 +204,33 @@ $im = imagecreatetruecolor(320, 200);
 ob_start();
 imagejpeg($im);
 $jpeg = (string) ob_get_clean();
-$answer = static fn(string $b) => (string) json_encode(['b64_image' => base64_encode($b), 'b64_video' => null]);
+$answer = static fn(string $b) => (string) json_encode(['result' => ['image' => base64_encode($b)], 'success' => true, 'errors' => [], 'messages' => []]);
+$cfError = static fn(int $code, string $msg) => (string) json_encode(['result' => null, 'success' => false, 'errors' => [['code' => $code, 'message' => $msg]], 'messages' => []]);
 eq('image parse ok', $jpeg, image_parse_response(200, $answer($jpeg)));
+$png = imagecreatetruecolor(64, 48);
+ob_start();
+imagepng($png);
+$pngBytes = (string) ob_get_clean();
+eq('image parse converts png', IMAGETYPE_JPEG, getimagesizefromstring(image_parse_response(200, $answer($pngBytes)))[2]);
 check('image parse rejects other files', $err(static fn() => image_parse_response(200, $answer('<?php echo 1;'))) !== null);
-check('image parse without image', $err(static fn() => image_parse_response(200, '{"b64_image": null}'))?->fatal === false);
+check('image parse without image', $err(static fn() => image_parse_response(200, '{"result": {}, "success": true}'))?->fatal === false);
 check('image parse garbage', $err(static fn() => image_parse_response(200, 'nope'))?->fatal === false);
-check('image error detail', str_contains((string) $err(static fn() => image_parse_response(422, '{"error": {"message": "unsafe  prompt"}}'))?->getMessage(), '«unsafe prompt»'));
-eq('image payload fields', ['model_mode', 'prompt', 'negative_prompt', 'resolution', 'num_inference_steps'], array_keys(image_payload('x')));
-foreach ([401 => true, 403 => true, 404 => true, 429 => true, 422 => false, 202 => false, 500 => false] as $status => $fatal) {
+check('image parse success false', $err(static fn() => image_parse_response(200, $cfError(5006, 'bad input'))) !== null);
+check('image error detail', str_contains((string) $err(static fn() => image_parse_response(400, $cfError(3030, 'unsafe  prompt')))?->getMessage(), '«unsafe prompt»'));
+check('image auth error', $err(static fn() => image_parse_response(400, $cfError(10000, 'Authentication error')))?->fatal === true);
+$quota = $err(static fn() => image_parse_response(429, $cfError(4006, 'you have used up your daily free allocation of 10,000 neurons')));
+check('image quota error', $quota?->fatal === true && str_contains($quota->getMessage(), 'Tageskontingent'));
+eq('image payload fields', ['prompt', 'width', 'height', 'seed'], array_keys(image_payload('x')));
+check('image payload as strings', count(array_filter(image_payload('x'), 'is_string')) === 4);
+foreach ([401 => true, 403 => true, 404 => true, 429 => true, 400 => false, 500 => false] as $status => $fatal) {
     check("image parse $status", $err(static fn() => image_parse_response($status, ''))?->fatal === $fatal);
 }
+$GLOBALS['culina_config']['cloudflare_account_id'] = 'abc 123';
+eq('image api url', 'https://api.cloudflare.com/client/v4/accounts/abc%20123/ai/run/@cf/black-forest-labs/flux-2-klein-4b', image_api_url());
+check('images disabled without token', !images_enabled());
+$GLOBALS['culina_config']['cloudflare_api_token'] = 'token';
+check('images enabled with token and account', images_enabled() === function_exists('curl_init'));
+$GLOBALS['culina_config']['cloudflare_account_id'] = $GLOBALS['culina_config']['cloudflare_api_token'] = '';
 $first = image_store(1, $jpeg);
 check('image stored', is_file((string) image_path($first)) && is_file((string) image_path($first, true)));
 eq('image thumbnail size', IMAGE_THUMB_SIZE, getimagesize((string) image_path($first, true))[0]);
