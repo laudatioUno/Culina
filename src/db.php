@@ -94,6 +94,12 @@ CREATE TABLE login_attempts (
 );
 SQL;
 
+/** Schema changes after version 1: user_version => SQL */
+const DB_UPGRADES = [
+    2 => "ALTER TABLE recipes ADD COLUMN image TEXT NOT NULL DEFAULT '';
+          ALTER TABLE recipes ADD COLUMN image_prompt TEXT NOT NULL DEFAULT '';",
+];
+
 const SEED_CATEGORIES = [
     'Teigwaren', 'Reis', 'Kartoffeln', 'Brot und Teig', 'Mais', 'Hülsenfrüchte',
     'Getreide', 'Eier und Mehlspeisen', 'Ohne Sättigungsbeilage',
@@ -205,17 +211,28 @@ function db_transaction(callable $fn): mixed
 function db_migrate(PDO $pdo): void
 {
     $version = (int) $pdo->query('PRAGMA user_version')->fetchColumn();
-    if ($version >= 1) {
+    if ($version >= max(array_keys(DB_UPGRADES))) {
         return;
     }
-    $pdo->beginTransaction();
+    // Take the write lock first, then re-read the version: another request may have upgraded meanwhile.
+    $pdo->exec('BEGIN IMMEDIATE');
     try {
-        $pdo->exec(DB_SCHEMA_V1);
-        db_seed($pdo);
-        $pdo->exec('PRAGMA user_version = 1');
-        $pdo->commit();
+        $version = (int) $pdo->query('PRAGMA user_version')->fetchColumn();
+        if ($version < 1) {
+            $pdo->exec(DB_SCHEMA_V1);
+            db_seed($pdo);
+            $version = 1;
+        }
+        foreach (DB_UPGRADES as $to => $sql) {
+            if ($version < $to) {
+                $pdo->exec($sql);
+                $version = $to;
+            }
+        }
+        $pdo->exec('PRAGMA user_version = ' . $version);
+        $pdo->exec('COMMIT');
     } catch (Throwable $e) {
-        $pdo->rollBack();
+        $pdo->exec('ROLLBACK');
         throw $e;
     }
 }

@@ -56,6 +56,10 @@ $valid = array_filter($analysis['recipes'], static fn($r) => !$r['errors']);
     </section>
     <?php endif; ?>
 
+    <?php if ($valid && images_enabled()): ?>
+    <p><label class="check"><input type="checkbox" name="with_images" value="1" checked> Nach dem Import Bilder erzeugen (KI über Cloudflare; gesendet werden Bildbeschreibung oder Titel und Zutaten)</label></p>
+    <?php endif; ?>
+
     <div class="form-actions">
         <button class="btn primary" name="a" value="import_commit"<?= $valid ? '' : ' disabled' ?>>Importieren</button>
         <button class="btn ghost" name="a" value="import_back" formaction="<?= h(url('import')) ?>">Zurück zum JSON</button>

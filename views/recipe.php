@@ -16,6 +16,13 @@ $backUrl = $back !== '' ? url('week', ['w' => $back]) : url('recipes');
         <a class="btn ghost" href="<?= h($backUrl) ?>">Zurück</a>
     </div>
 
+    <?php if ($r['image'] !== ''): ?>
+        <figure class="recipe-image">
+            <img src="<?= h(image_url($r)) ?>" alt="<?= h($r['title']) ?>" width="1280" height="720">
+            <figcaption class="small muted">Symbolbild, mit KI erzeugt</figcaption>
+        </figure>
+    <?php endif; ?>
+
     <form method="get" class="persons-bar">
         <input type="hidden" name="p" value="recipe">
         <input type="hidden" name="id" value="<?= (int) $r['id'] ?>">
@@ -68,6 +75,25 @@ $backUrl = $back !== '' ? url('week', ['w' => $back]) : url('recipes');
             <button class="btn ghost" name="a" value="recipe_archive"<?= $r['archived'] ? '' : ' data-confirm="Rezept archivieren? Es wird dann nicht mehr vorgeschlagen."' ?>><?= $r['archived'] ? 'Wieder aktivieren' : 'Archivieren' ?></button>
             <a class="btn ghost" href="<?= h(url('export', ['id' => $r['id']])) ?>">JSON</a>
         </form>
+        <?php if (images_enabled() || $r['image'] !== ''): ?>
+        <div class="btnrow image-actions">
+            <?php if (images_enabled()): ?>
+            <form method="post" class="inline" data-busy="Bild wird erzeugt …">
+                <?= csrf_field() ?>
+                <input type="hidden" name="id" value="<?= (int) $r['id'] ?>">
+                <input type="hidden" name="a" value="image_generate">
+                <button class="btn small"><?= $r['image'] !== '' ? 'Neues Bild erzeugen' : 'Bild erzeugen' ?></button>
+            </form>
+            <?php endif; ?>
+            <?php if ($r['image'] !== ''): ?>
+            <form method="post" class="inline" data-confirm="Bild entfernen?">
+                <?= csrf_field() ?>
+                <input type="hidden" name="id" value="<?= (int) $r['id'] ?>">
+                <button class="btn small ghost" name="a" value="image_remove">Bild entfernen</button>
+            </form>
+            <?php endif; ?>
+        </div>
+        <?php endif; ?>
     </div>
     <?php else: ?>
         <p class="spaced"><a class="small" href="<?= h(url('recipe', ['id' => $r['id']])) ?>">Rezept bearbeiten oder archivieren</a></p>

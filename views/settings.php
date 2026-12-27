@@ -55,5 +55,5 @@ $listEditor = static function (string $action, string $id, string $heading, stri
 <section class="card">
     <h2>Daten</h2>
     <p><a class="btn" href="<?= h(url('export')) ?>">Alle Rezepte als JSON exportieren</a></p>
-    <p class="small muted">Die ganze Datenbank liegt in <code>data/culina.sqlite</code>. Für ein vollständiges Backup diese Datei sichern.</p>
+    <p class="small muted">Die ganze Datenbank liegt in <code>data/culina.sqlite</code>. Rezeptbilder liegen in <code>data/images/</code>. Für ein vollständiges Backup beides sichern.</p>
 </section>

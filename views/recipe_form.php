@@ -74,6 +74,10 @@ $ingRow = static function (string $idx, array $i): string {
     <label>Notizen <textarea name="notes" rows="3"><?= h($d['notes']) ?></textarea></label>
     <label>Quelle <input type="text" name="source" value="<?= h($d['source']) ?>" maxlength="200" placeholder="z. B. Grosi, Betty Bossi S. 42"></label>
 
+    <label>Bildbeschreibung <span class="muted">(optional, am besten auf Englisch; leer = aus Titel und Zutaten)</span>
+        <textarea name="image_prompt" rows="2" maxlength="1000"><?= h($d['image_prompt']) ?></textarea>
+    </label>
+
     <div class="form-actions">
         <button class="btn primary">Speichern</button>
     </div>

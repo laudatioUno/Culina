@@ -17,6 +17,8 @@ function route_page(string $page): void
         'shop' => page_shop(),
         'shop_pdf' => page_shop_pdf(),
         'history' => page_history(),
+        'images' => page_images(),
+        'image' => page_image(),
         default => page_week(),
     };
 }
@@ -73,6 +75,7 @@ function page_recipes(): void
     ];
     render('recipes', [
         'title' => 'Rezepte', 'nav' => 'recipes', 'filters' => $filters,
+        'missingImages' => images_enabled() ? count(recipes_without_image()) : 0,
         'recipes' => recipes_search($filters), 'cats' => categories(),
         'total' => (int) q('SELECT COUNT(*) FROM recipes WHERE archived = 0')->fetchColumn(),
     ]);
@@ -118,7 +121,7 @@ function recipe_from_post(): array
         'category_id' => $cat && isset(categories()[$cat]) ? $cat : null, 'effort' => post_str('effort', 'mittel'),
         'seasons' => array_values(array_intersect(SEASONS, (array) ($_POST['seasons'] ?? []))),
         'meal' => post_str('meal', 'abend'), 'protein' => post_str('protein'), 'steps' => post_str('steps'),
-        'notes' => post_str('notes'), 'source' => post_str('source'), 'ingredients' => $ings,
+        'notes' => post_str('notes'), 'source' => post_str('source'), 'image_prompt' => post_str('image_prompt'), 'ingredients' => $ings,
     ];
 }
 
@@ -134,7 +137,8 @@ function recipe_to_form(array $r): array
     return [
         'title' => $r['title'], 'servings' => (int) $r['servings'], 'category_id' => (int) $r['category_id'],
         'effort' => $r['effort'], 'seasons' => $r['seasons_list'], 'meal' => $r['meal'], 'protein' => $r['protein'],
-        'steps' => $r['steps'], 'notes' => $r['notes'], 'source' => $r['source'], 'ingredients' => $ings,
+        'steps' => $r['steps'], 'notes' => $r['notes'], 'source' => $r['source'], 'image_prompt' => $r['image_prompt'],
+        'ingredients' => $ings,
     ];
 }
 
@@ -162,7 +166,7 @@ function page_recipe_edit(): void
     } else {
         $data = $existing ? recipe_to_form($existing) : [
             'title' => '', 'servings' => setting_int('persons', 6), 'category_id' => null, 'effort' => 'mittel', 'seasons' => [],
-            'meal' => 'abend', 'protein' => '', 'steps' => '', 'notes' => '', 'source' => '', 'ingredients' => [],
+            'meal' => 'abend', 'protein' => '', 'steps' => '', 'notes' => '', 'source' => '', 'image_prompt' => '', 'ingredients' => [],
         ];
     }
     render('recipe_form', [
@@ -187,8 +191,13 @@ function page_import(): void
                 ];
             }
         }
-        $n = import_commit($raw, $include, $mapping);
+        $ids = import_commit($raw, $include, $mapping);
+        $n = count($ids);
         flash($n . ' ' . ($n === 1 ? 'Rezept' : 'Rezepte') . ' importiert.');
+        if ($ids && images_enabled() && post_str('with_images') !== '') {
+            $_SESSION['image_queue'] = $ids;
+            redirect(url('images'));
+        }
         redirect(url('recipes'));
     }
     if ($a === 'import_preview') {
@@ -206,6 +215,42 @@ function page_import(): void
     }
     render('import', ['title' => 'Rezepte importieren', 'nav' => 'recipes', 'raw' => $raw, 'errors' => [],
         'cats' => categories(), 'aisles' => aisles()]);
+}
+
+/** Generates missing images one by one from the browser; right after an import it starts by itself. */
+function page_images(): void
+{
+    $recipes = recipes_without_image();
+    $queue = $_SESSION['image_queue'] ?? null;
+    unset($_SESSION['image_queue']);
+    if (is_array($queue)) {
+        $recipes = array_values(array_filter($recipes, static fn($r) => in_array((int) $r['id'], $queue, true)));
+    }
+    render('images', [
+        'title' => 'Rezeptbilder', 'nav' => 'recipes', 'recipes' => $recipes,
+        'autostart' => is_array($queue), 'enabled' => images_enabled(),
+    ]);
+}
+
+/** Send a stored image. Goes through PHP so images stay behind the login. */
+function page_image(): void
+{
+    $file = (string) q('SELECT image FROM recipes WHERE id = ?', [(int) get_int('id', 0)])->fetchColumn();
+    $path = image_path($file, get_str('size') === 'thumb');
+    if ($path !== null && !is_file($path)) {
+        $path = image_path($file);
+    }
+    if ($path === null || !is_file($path)) {
+        http_response_code(404);
+        exit;
+    }
+    session_write_close();
+    header_remove('Pragma');
+    header_remove('Expires');
+    header('Cache-Control: private, max-age=31536000, immutable');
+    header('Content-Type: image/jpeg');
+    header('Content-Length: ' . filesize($path));
+    readfile($path);
 }
 
 function page_export(): void
